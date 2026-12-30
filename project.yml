@@ -1,0 +1,74 @@
+name: Coordinator
+options:
+  bundleIdPrefix: app.coordinator
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  Coordinator:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.coordinator.notes
+        PRODUCT_NAME: Coordinator
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        DEVELOPMENT_LANGUAGE: it
+        INFOPLIST_KEY_CFBundleDisplayName: Coordinator
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Coordinator usa il microfono per registrare l'audio da allegare alle note. Le registrazioni restano su questo Mac."
+        CODE_SIGN_ENTITLEMENTS: Tools/Coordinator.entitlements
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        DEAD_CODE_STRIPPING: YES
+    # Typst è un programma a parte: va copiato nell'app e firmato con lo stesso certificato.
+    postCompileScripts:
+      - name: Typst
+        basedOnDependencyAnalysis: true
+        inputFiles: [$(SRCROOT)/Vendor/typst/typst]
+        outputFiles: [$(BUILT_PRODUCTS_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/typst]
+        script: |
+          set -e
+          mkdir -p "$BUILT_PRODUCTS_DIR/$CONTENTS_FOLDER_PATH/Helpers" "$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Typst"
+          cp -f "$SRCROOT/Vendor/typst/typst" "$SCRIPT_OUTPUT_FILE_0"
+          cp -f "$SRCROOT/Vendor/typst/LICENSE" "$SRCROOT/Vendor/typst/NOTICE" "$BUILT_PRODUCTS_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Typst/"
+          codesign --force --options runtime --timestamp=none --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$SCRIPT_OUTPUT_FILE_0"
+  CoordinatorTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Coordinator
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Coordinator.app/Contents/MacOS/Coordinator"
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  Coordinator:
+    build:
+      targets:
+        Coordinator: all
+        CoordinatorTests: [test]
+    test:
+      targets:
+        - CoordinatorTests
+      environmentVariables:
+        COORDINATOR_DATA: "$(SRCROOT)/build.noindex/TestData"

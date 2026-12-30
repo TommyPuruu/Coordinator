@@ -1,0 +1,55 @@
+Copyright © 2026 TommyPuruu. Tutti i diritti riservati. All rights reserved.
+
+ITALIANO
+
+Il codice sorgente, l'app Coordinator, l'icona, la grafica e i testi di questo
+repository ("il Software") appartengono a TommyPuruu.
+
+Puoi:
+- scaricare l'app Coordinator dalla pagina ufficiale del progetto e usarla
+  gratuitamente;
+- leggere il codice sorgente su GitHub.
+
+Senza un permesso scritto del titolare non puoi:
+- copiare, modificare o riutilizzare il Software, in tutto o in parte;
+- ripubblicarlo o distribuirlo, anche gratis o con un altro nome;
+- venderlo, noleggiarlo, concederlo in licenza o includerlo in altri prodotti
+  o servizi.
+
+Restano validi i diritti che la legge ti riconosce comunque e quelli che i
+Termini di servizio di GitHub danno ai suoi utenti, come vedere il repository
+e farne un fork dentro GitHub. Un fork non dà altri diritti sul Software.
+
+Componenti di terzi: il compilatore Typst è incluso nel repository e nell'app,
+non è coperto da questa licenza e resta soggetto alla propria (Apache 2.0, in
+Vendor/typst/LICENSE e Vendor/typst/NOTICE). I nomi e i simboli di altri
+prodotti appartengono ai rispettivi titolari. Nulla in questo testo limita i
+diritti che quelle licenze ti danno.
+
+Il Software è fornito "così com'è", senza garanzie di alcun tipo. Nei limiti
+consentiti dalla legge, il titolare non risponde dei danni derivanti dall'uso.
+
+------------------------------------------------------------------------------
+
+ENGLISH
+
+The source code, the Coordinator app, its icon, artwork and texts in this
+repository ("the Software") belong to TommyPuruu.
+
+You may download the Coordinator app from the official project page and use it
+free of charge, and read the source code on GitHub.
+
+Without the owner's written permission you may not copy, modify or reuse the
+Software in whole or in part; republish or distribute it, even for free or
+under another name; sell, rent or sublicense it, or include it in other
+products or services.
+
+Rights granted to you by law and by the GitHub Terms of Service are unaffected.
+
+Third-party components: the Typst compiler is included in the repository and in
+the app. It is not covered by this licence and remains under its own (Apache
+2.0, see Vendor/typst/LICENSE and Vendor/typst/NOTICE). Nothing here limits the
+rights those licences give you.
+
+The Software is provided "as is", without warranty of any kind. To the extent
+permitted by law, the owner is not liable for any damages arising from its use.
