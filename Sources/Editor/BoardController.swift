@@ -78,6 +78,28 @@ final class BoardController: PageController {
         selected = draft == nil ? card.id : nil
     }
 
+    /// Porta in vista un'attività, anche se un filtro la nasconde.
+    func reveal(_ id: UUID) {
+        guard board.card(id) != nil else { return }
+        if !cards.contains(where: { $0.id == id }) { options.filter = []; options.hideDone = false; isSearching = false }
+        selected = id
+        opened = id
+    }
+
+    /// Allega un file, un'email o una pagina a un'attività.
+    func attach(_ link: Link, to id: UUID) {
+        edit { $0.update(id) { card in if !card.links.contains(where: { $0.url == link.url }) { card.links.append(link) } } }
+    }
+
+    /// Nuova attività da un file o da un'email lasciati su una colonna.
+    func add(_ link: Link, in state: UUID) {
+        guard isEditable else { return }
+        var card = Board.Card(link.title, state: state)
+        card.links = [link]
+        edit { $0.cards.append(card) }
+        selected = card.id
+    }
+
     func remove(_ id: UUID) {
         // La selezione passa all'attività vicina, così si può continuare da tastiera.
         let column = board.card(id).map { cards(in: $0.state).map(\.id) } ?? []

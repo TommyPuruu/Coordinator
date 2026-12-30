@@ -19,8 +19,18 @@ struct BoardCalendar: View {
         return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
     }
 
+    /// Le attività di ogni giorno: prima quelle senza ora, poi in ordine di orario.
+    static func byDay(_ cards: [Board.Card]) -> [Date: [Board.Card]] {
+        var out: [Date: [Board.Card]] = [:]
+        for card in cards { if let due = card.due { out[calendar.startOfDay(for: due), default: []].append(card) } }
+        return out.mapValues { day in
+            let timed = day.filter { $0.time != nil }.sorted { ($0.time ?? 0) < ($1.time ?? 0) }
+            return day.filter { $0.time == nil } + timed
+        }
+    }
+
     var body: some View {
-        let days = Self.days(of: month), cards = board.cards, byDay = Dictionary(grouping: cards.filter { $0.due != nil }) { Self.calendar.startOfDay(for: $0.due!) }
+        let days = Self.days(of: month), cards = board.cards, byDay = Self.byDay(cards)
         let undated = cards.filter { $0.due == nil }
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
@@ -117,6 +127,7 @@ struct CalendarCardFace: View {
         let state = board.board.state(card.state), done = state?.step == .done
         HStack(spacing: 4) {
             Image(systemName: state?.symbol ?? "circle").font(.system(size: 9)).foregroundStyle(state?.tint.color ?? .gray).accessibilityLabel(state?.name ?? "")
+            if let clock = card.clock { Text(clock).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary) }
             Text(card.title.isEmpty ? "Senza titolo" : card.title).font(.system(size: 11)).lineLimit(1).foregroundStyle(done ? .secondary : .primary)
             Spacer(minLength: 0)
         }

@@ -18,7 +18,7 @@ final class Library {
     var failure: String?
 
     let root: URL
-    private struct Index: Codable { var folders: [Folder]; var vault: VaultHeader? }
+    struct Index: Codable, Equatable, Sendable { var folders: [Folder]; var vault: VaultHeader? }
 
     static let trashDays = 30
 
@@ -90,9 +90,11 @@ final class Library {
         attempt("Impossibile salvare le cartelle") {
             try JSONEncoder().encode(Index(folders: folders, vault: vault)).write(to: indexURL, options: .atomic)
         }
+        changed()
     }
 
     private func write(_ note: Note) {
+        changed()
         let url = noteURL(note.id)
         Self.disk.async { [weak self] in
             do {
@@ -105,6 +107,16 @@ final class Library {
             }
         }
     }
+
+    // MARK: Pagine aperte e sincronizzazione
+
+    /// Chiamata dopo ogni modifica scritta su disco.
+    @ObservationIgnored var changed: () -> Void = {}
+    /// Pagine aperte con modifiche non ancora consegnate. Una pagina chiusa risponde falso e si toglie.
+    @ObservationIgnored private var pages: [() -> Bool] = []
+    func register(_ save: @escaping () -> Bool) { pages.append(save) }
+    /// Fa consegnare alle pagine aperte ciò che stanno per salvare: da qui in poi l'archivio è completo.
+    func savePages() { pages = pages.filter { $0() } }
 
     // MARK: Note
 
@@ -165,6 +177,48 @@ final class Library {
         attempt("Impossibile eliminare la nota") { try FileManager.default.removeItem(at: noteURL(id)) }
         try? FileManager.default.removeItem(at: filesDir(id))
         UserDefaults.standard.removeObject(forKey: BoardController.key(id))
+        changed()
+    }
+
+    // MARK: Versioni arrivate dalla cartella sincronizzata
+
+    /// Prende la nota così com'è, senza cambiarne la data. Gli allegati ancora citati e non arrivati restano.
+    func adopt(_ data: Data, attachments: URL) throws {
+        var note = try JSONDecoder().decode(Note.self, from: data)
+        Self.flush()
+        try FolderSync.mirror(attachments, filesDir(note.id), keeping: note.locked ? [] : Set(note.document.files))
+        try data.write(to: noteURL(note.id), options: .atomic)
+        if note.locked, let key, let sealed = note.sealed, let plain = try? Vault.unseal(sealed, with: key), let document = try? JSONDecoder().decode(NoteDocument.self, from: plain) { note.document = document }
+        if let i = notes.firstIndex(where: { $0.id == note.id }) { notes[i] = note } else { notes.append(note) }
+        changed()
+    }
+
+    func adopt(_ index: Index) {
+        folders = index.folders
+        vault = index.vault
+        saveIndex()
+    }
+
+    /// La versione che perde un conflitto diventa una nota a parte.
+    func keepCopy(_ note: Note, attachments: URL) {
+        var copy = note
+        copy.id = UUID()
+        copy.pinned = false
+        copy.title = note.displayTitle + " (copia in conflitto)"
+        if !note.locked {
+            if copy.document.paragraphs.isEmpty { copy.document.paragraphs = [Paragraph(.title, copy.title)] } else { copy.document.paragraphs[0].runs.append(Run(text: " (copia in conflitto)")) }
+            copy.refreshSummary()
+        }
+        if FileManager.default.fileExists(atPath: attachments.path) {
+            attempt("Impossibile conservare gli allegati della copia") {
+                try FileManager.default.createDirectory(at: root.appending(path: "Files"), withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: attachments, to: filesDir(copy.id))
+            }
+        }
+        // Una nota protetta resta cifrata: `write` non ne scrive mai il testo.
+        if copy.locked, let key, let sealed = copy.sealed, let plain = try? Vault.unseal(sealed, with: key), let document = try? JSONDecoder().decode(NoteDocument.self, from: plain) { copy.document = document }
+        notes.append(copy)
+        write(copy)
     }
 
     func duplicate(_ id: UUID) -> UUID? {

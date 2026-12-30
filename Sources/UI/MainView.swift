@@ -35,6 +35,7 @@ struct MainView: View {
         // Un errore di lettura può precedere l'apertura della finestra: per questo si controlla anche all'avvio.
         .task(id: navigator.library.failure) { showFailure = navigator.library.failure != nil }
         .frame(minWidth: 820, minHeight: 440)
+        .opensNoteWindows(navigator)
     }
 }
 
@@ -119,12 +120,38 @@ struct NoteWindow: View {
 
     var body: some View {
         if let note = navigator.library.note(id) {
+            let floats = navigator.floating.contains(note.id)
             Group { if navigator.library.isSealed(note) { LockedView() } else { NotePage(note: note) } }
                 .navigationTitle(note.displayTitle)
+                .frame(minWidth: 360, minHeight: 260)
+                .background(WindowReader { window in
+                    window?.identifier = NSWindow.noteIdentifier
+                    window?.level = floats ? .floating : .normal
+                })
+                .opensNoteWindows(navigator)
         } else {
             ContentUnavailableView("Questa nota non esiste più", systemImage: "note.text")
         }
     }
+}
+
+extension NSWindow {
+    static let noteIdentifier = NSUserInterfaceItemIdentifier("nota-singola")
+    /// Finestra che mostra una sola nota.
+    var isNoteWindow: Bool { identifier == Self.noteIdentifier }
+}
+
+private struct NoteWindowOpener: ViewModifier {
+    let navigator: Navigator
+    @Environment(\.openWindow) private var openWindow
+    func body(content: Content) -> some View {
+        content.onAppear { navigator.openWindow = { [openWindow] id in if let id { openWindow(id: "note", value: id) } else { openWindow(id: "main") } } }
+    }
+}
+
+extension View {
+    /// Permette ai collegamenti di aprire finestre.
+    func opensNoteWindows(_ navigator: Navigator) -> some View { modifier(NoteWindowOpener(navigator: navigator)) }
 }
 
 struct LockedView: View {

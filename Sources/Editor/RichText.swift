@@ -5,6 +5,8 @@ extension NSAttributedString.Key {
     static let inline = NSAttributedString.Key("coordinator.inline")
     static let file = NSAttributedString.Key("coordinator.file")
     static let folded = NSAttributedString.Key("coordinator.folded")
+    /// Collegamento mostrato come etichetta. L'elemento grafico lo prepara `NoteTextView`.
+    static let chip = NSAttributedString.Key("coordinator.chip")
 }
 
 /// Paragrafi nascosti sotto un titolo chiuso. Viaggiano come attributo del titolo, quindi annulla e copia li conservano.
@@ -167,6 +169,10 @@ enum RichText {
                     a[.file] = file
                     a[.attachment] = attachment(file)
                     out.append(NSAttributedString(string: "\u{FFFC}", attributes: a))
+                } else if let url = run.link, Link.isChip(url) {
+                    a[.link] = nil
+                    a[.chip] = Link(url: url, title: run.text)
+                    out.append(NSAttributedString(string: "\u{FFFC}", attributes: a))
                 } else {
                     out.append(NSAttributedString(string: run.text.replacingOccurrences(of: "\n", with: "\u{2028}"), attributes: a))
                 }
@@ -219,6 +225,8 @@ enum RichText {
                 let link = (a[.link] as? URL)?.absoluteString ?? a[.link] as? String
                 if let file = a[.file] as? String {
                     p.runs.append(Run(text: "", style: style, file: file))
+                } else if let chip = a[.chip] as? Link, ns.substring(with: r) == "\u{FFFC}" {
+                    p.runs.append(Run(text: chip.title, style: style, link: chip.url))
                 } else {
                     let s = ns.substring(with: r).replacingOccurrences(of: "\u{FFFC}", with: "")
                     if s.isEmpty { return }

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @MainActor @Observable
 final class EditorController {
     let noteID: UUID
-    private let library: Library
+    let library: Library
     @ObservationIgnored private(set) var view: NoteTextView
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var lastSaved: NoteDocument
@@ -32,11 +32,14 @@ final class EditorController {
             else { library.failure = "Rimuovi la protezione dalla nota per aprire «\(name)» in un'altra app." }
         }
         view.chooseIcon = { [weak self] in self?.showIcons(at: $0) }
+        view.describe = { [weak library] in ChipLook($0, in: library) }
+        view.chooseLink = { [weak self] in self?.showFiles(at: $0) }
         view.setScale(scale)
         view.load(lastSaved)
         view.onChange = { [weak self] in self?.scheduleSave() }
         view.onSelection = { [weak self] in self?.refresh() }
         view.onFocus = { [weak self] in self?.onFocus() }
+        library.register { [weak self] in if self?.saving != nil { self?.save() }; return self != nil }
         refresh()
     }
 
@@ -56,6 +59,21 @@ final class EditorController {
         popover.contentViewController = NSHostingController(rootView: picker.themed())
         popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
     }
+
+    private func showFiles(at rect: NSRect) {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        let picker = FilePicker(library: library, excluding: [noteID]) { [weak self, weak popover] link in
+            popover?.close()
+            self?.view.insertLink(link)
+            self?.focus()
+        }
+        popover.contentViewController = NSHostingController(rootView: picker.themed())
+        popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
+    }
+
+    /// Collega un altro file nel punto in cui si scrive.
+    func chooseLinkedFile() { view.forgetLinkAnchor(); view.scrollRangeToVisible(view.selectedRange()); showFiles(at: view.caretRect()) }
 
     private func scheduleSave() {
         refresh()
@@ -151,6 +169,7 @@ final class EditorController {
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let value = field.stringValue.trimmingCharacters(in: .whitespaces)
+        if Link.isChip(value) { view.insertLink(Link(url: value, title: ChipLook(Link(url: value, title: (view.string as NSString).substring(with: view.selectedRange())), in: library).title)); return }
         view.setLink(value.isEmpty ? nil : value.contains(":") ? value : "https://" + value)
     }
 }

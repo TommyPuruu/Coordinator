@@ -88,6 +88,7 @@ struct NotesColumn: View {
                                 else { navigator.selection = [note.id] }
                             } label: { NoteCard(note: note, selected: navigator.selection.contains(note.id)) }
                                 .buttonStyle(.plain)
+                                .simultaneousGesture(TapGesture(count: 2).onEnded { open(note.id) })
                                 .draggable(note.id.uuidString)
                                 .contextMenu { NoteMenu(ids: navigator.selection.contains(note.id) ? navigator.selection : [note.id]) }
                         }

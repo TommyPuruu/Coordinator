@@ -13,6 +13,8 @@ final class MathController: PageController {
     private(set) var isReady = false
     /// Grafico appena creato: il cursore va nella sua prima funzione.
     var newGraph: UUID?
+    /// Vero mentre si sceglie il file da collegare, dal menu Formato.
+    var isLinking = false
     var look = TypstSource.Look() { didSet { if look != oldValue { compose() } } }
 
     /// Dove mettere il cursore quando il campo del blocco compare.
@@ -56,7 +58,7 @@ final class MathController: PageController {
             while stale {
                 stale = false
                 let start = ContinuousClock.now
-                let (made, now) = await Self.compose(blocks, look, ready)
+                let (made, now) = await Self.compose(current, look, ready)
                 ready = now
                 // Un blocco con un errore tiene l'ultimo aspetto riuscito.
                 let new = made.pages.merging(pages.filter { made.problems[$0.key] != nil || made.failure != nil }) { new, _ in new }
@@ -77,6 +79,24 @@ final class MathController: PageController {
         var problems: [String: String] = [:]
         /// Se l'ultima volta è servito il compilatore.
         var ran = false
+    }
+
+    /// I blocchi con i titoli attuali dei file collegati.
+    private var current: [MathPage.Block] {
+        blocks.map { block in
+            var block = block
+            block.text = Link.refreshed(typst: block.text) { library.note($0)?.displayTitle }
+            return block
+        }
+    }
+
+    /// Il titolo di un file collegato può essere cambiato.
+    func refreshLinks() { if blocks.contains(where: { $0.text.contains(Link.scheme + "://") }) { compose() } }
+
+    /// Mette un collegamento dove si sta scrivendo, o in un blocco nuovo.
+    func insert(_ link: Link) {
+        guard isEditable else { return }
+        if let textView, editing != nil { textView.insertText(link.typst + " ", replacementRange: textView.selectedRange()) } else { append(link.typst + " ") }
     }
 
     @concurrent private nonisolated static func compose(_ blocks: [MathPage.Block], _ look: TypstSource.Look, _ ready: Ready) async -> (TypstEngine.Composition, Ready) {

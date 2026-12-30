@@ -5,8 +5,10 @@ struct CardEditor: View {
     let board: BoardController
     let id: UUID
     @Environment(\.theme) private var theme
+    @Environment(Services.self) private var services: Services?
     @State private var choosing = false
     @State private var naming = false
+    @State private var linking = false
     @FocusState private var titleFocused: Bool
 
     var body: some View {
@@ -25,6 +27,14 @@ struct CardEditor: View {
                     }
                     TextField("Titolo", text: text(\.title), axis: .vertical).textFieldStyle(.plain).font(.system(size: 15, weight: .semibold)).lineLimit(1...4).focused($titleFocused)
                 }
+                if card.review {
+                    HStack(alignment: .firstTextBaseline) {
+                        ReviewLabel()
+                        Text("Creata da un'email").font(.callout).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        Button("Va bene") { edit { $0.review = false } }.controlSize(.small).tint(nil)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 8) {
                     row("Stato") {
                         Menu {
@@ -42,6 +52,9 @@ struct CardEditor: View {
                     }
                     ForEach(board.board.groups) { group in GroupRow(board: board, card: card, group: group) }
                     row("Scadenza") { due(card) }
+                    if card.due != nil { row("Ora") { time(card) } }
+                    if card.due != nil, let services, services.calendar.rule.isOn { row("Calendario") { calendar(card, services.calendar.rule) } }
+                    row("File") { links(card) }
                     if naming {
                         NameField(name: "") { name in
                             board.edit { $0.groups.append(Board.TagGroup(name: name)) }
@@ -71,11 +84,31 @@ struct CardEditor: View {
         }.frame(minHeight: 22)
     }
 
+    private func links(_ card: Board.Card) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(card.links) { link in
+                HStack(spacing: 4) {
+                    LinkLabel(link: link)
+                    Button("Togli \(link.title)", systemImage: "xmark.circle.fill") { edit { $0.links.removeAll { $0.url == link.url } } }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.tertiary).help("Togli il collegamento")
+                }
+            }
+            Menu("Aggiungi") {
+                Button("Collega un file…") { linking = true }
+                Button("Allega l'email scelta in Mail") { MailBridge.attachSelection(board.library) { board.attach($0, to: id) } }
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(.tertiary).fixedSize()
+            .popover(isPresented: $linking, arrowEdge: .bottom) {
+                FilePicker(library: board.library, excluding: Set(card.links.compactMap(\.file))) { link in board.attach(link, to: id); linking = false }.themed()
+            }
+        }
+    }
+
     @ViewBuilder private func due(_ card: Board.Card) -> some View {
         if let day = card.due {
             DatePicker("Scadenza", selection: Binding(get: { day }, set: { new in edit { $0.due = BoardController.noon(new) } }), displayedComponents: .date)
                 .labelsHidden().datePickerStyle(.compact).environment(\.locale, Locale(identifier: "it_IT")).fixedSize()
-            Button("Togli la scadenza", systemImage: "xmark.circle.fill") { edit { $0.due = nil } }
+            Button("Togli la scadenza", systemImage: "xmark.circle.fill") { edit { $0.due = nil; $0.time = nil } }
                 .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.tertiary).help("Togli la scadenza")
         } else {
             Menu("Aggiungi") {
@@ -84,6 +117,33 @@ struct CardEditor: View {
                 }
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(.tertiary).fixedSize()
         }
+    }
+
+    @ViewBuilder private func time(_ card: Board.Card) -> some View {
+        if let moment = card.moment, card.time != nil {
+            DatePicker("Ora", selection: Binding(get: { moment }, set: { new in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: new)
+                edit("ora-\(id)") { $0.time = (parts.hour ?? 0) * 60 + (parts.minute ?? 0) }
+            }), displayedComponents: .hourAndMinute).labelsHidden().environment(\.locale, Locale(identifier: "it_IT")).fixedSize()
+            Button("Togli l'ora", systemImage: "xmark.circle.fill") { edit { $0.time = nil } }
+                .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.tertiary).help("Togli l'ora: vale tutto il giorno")
+        } else {
+            Button("Tutto il giorno") { edit { $0.time = 9 * 60 } }.buttonStyle(.plain).foregroundStyle(.tertiary).help("Aggiungi un'ora")
+        }
+    }
+
+    /// La scelta a mano vale più della regola delle Impostazioni.
+    private func calendar(_ card: Board.Card, _ rule: CalendarRule) -> some View {
+        var plain = card
+        plain.calendar = nil
+        let usual = rule.includes(plain, in: board.noteID)
+        return Menu {
+            Toggle("Come nelle Impostazioni (\(usual ? "inclusa" : "esclusa"))", isOn: Binding(get: { card.calendar == nil }, set: { _ in edit { $0.calendar = nil } }))
+            Divider()
+            Toggle("Includi questa attività", isOn: Binding(get: { card.calendar == true }, set: { _ in edit { $0.calendar = true } }))
+            Toggle("Escludi questa attività", isOn: Binding(get: { card.calendar == false }, set: { _ in edit { $0.calendar = false } }))
+        } label: { Text(rule.includes(card, in: board.noteID) ? "Inclusa" : "Esclusa") }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Calendario di Apple")
     }
 
     private func edit(_ key: String? = nil, _ change: (inout Board.Card) -> Void) { board.edit(key) { $0.update(id, change) } }

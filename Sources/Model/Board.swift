@@ -40,9 +40,22 @@ struct Board: Codable, Equatable, Sendable {
         var tags: [UUID] = []
         /// Mezzogiorno del giorno scelto: così un cambio di fuso orario non lo sposta al giorno prima.
         var due: Date?
+        /// Ora della scadenza, in minuti dalla mezzanotte. Senza, vale tutto il giorno.
+        var time: Int?
         var notes = ""
+        /// File dell'app, email e pagine web allegati.
+        var links: [Link] = []
+        /// Scelta a mano per il calendario di Apple. Senza, decide la regola generale.
+        var calendar: Bool?
+        /// Creata da una regola per le email e non ancora guardata.
+        var review = false
         var icon: String?
         var iconColor: String?
+
+        /// "9:30", se la scadenza ha un'ora.
+        var clock: String? { time.map { String(format: "%d:%02d", $0 / 60, $0 % 60) } }
+        /// Scadenza con l'ora. Senza ora è l'inizio del giorno.
+        var moment: Date? { due.flatMap { Calendar.current.date(bySettingHour: (time ?? 0) / 60, minute: (time ?? 0) % 60, second: 0, of: $0) } }
 
         var cardIcon: NoteIcon? { icon.flatMap { NoteIcon(rawValue: $0) } }
 
@@ -54,7 +67,11 @@ struct Board: Codable, Equatable, Sendable {
             state = try c.decode(UUID.self, forKey: .state)
             tags = try c.decodeIfPresent([UUID].self, forKey: .tags) ?? []
             due = try c.decodeIfPresent(Date.self, forKey: .due)
+            time = try c.decodeIfPresent(Int.self, forKey: .time)
             notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+            links = try c.decodeIfPresent([Link].self, forKey: .links) ?? []
+            calendar = try c.decodeIfPresent(Bool.self, forKey: .calendar)
+            review = try c.decodeIfPresent(Bool.self, forKey: .review) ?? false
             icon = try c.decodeIfPresent(String.self, forKey: .icon)
             iconColor = try c.decodeIfPresent(String.self, forKey: .iconColor)
         }
@@ -119,7 +136,7 @@ struct Board: Codable, Equatable, Sendable {
     func labels(_ card: Card) -> [Label] { groups.flatMap { $0.tags.filter { card.tags.contains($0.id) } } }
     func labels(_ card: Card, in group: UUID) -> [Label] { groups.first { $0.id == group }?.tags.filter { card.tags.contains($0.id) } ?? [] }
 
-    var plainText: String { cards.map { card in ([card.title] + labels(card).map(\.name) + [card.notes]).filter { !$0.isEmpty }.joined(separator: "\n") }.joined(separator: "\n") }
+    var plainText: String { cards.map { card in ([card.title] + labels(card).map(\.name) + [card.notes] + card.links.map(\.title)).filter { !$0.isEmpty }.joined(separator: "\n") }.joined(separator: "\n") }
 
     /// Appena creata e mai modificata.
     var isUntouched: Bool {
@@ -142,13 +159,17 @@ struct Board: Codable, Equatable, Sendable {
             let cards = cards(in: state.id)
             guard !cards.isEmpty else { return [] }
             return [Paragraph(.heading, state.name)] + cards.flatMap { card -> [Paragraph] in
-                let details = (card.due.map { ["scadenza " + $0.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "it_IT")))] } ?? []) + labels(card).map(\.name)
+                let details = (card.due.map { ["scadenza " + $0.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "it_IT"))) + (card.clock.map { " alle " + $0 } ?? "")] } ?? []) + labels(card).map(\.name)
                 var p = Paragraph(.check, card.title + (details.isEmpty ? "" : " (\(details.joined(separator: ", ")))"))
                 p.block.checked = state.step == .done
                 return [p] + card.notes.split(separator: "\n").map { line in
                     var note = Paragraph(.body, String(line))
                     note.block.indent = 1
                     return note
+                } + card.links.map { link in
+                    var line = Paragraph(block: Block(kind: .body), runs: [Run(text: link.title, link: link.url)])
+                    line.block.indent = 1
+                    return line
                 }
             }
         }
@@ -272,7 +293,7 @@ struct BoardOptions: Codable, Equatable {
         let shown = board.cards.filter { card in
             if hideDone, board.isDone(card) { return false }
             guard wanted.allSatisfy({ !$0.isDisjoint(with: card.tags) }) else { return false }
-            let text = ([card.title, card.notes] + board.labels(card).map(\.name)).joined(separator: "\n")
+            let text = ([card.title, card.notes] + card.links.map(\.title) + board.labels(card).map(\.name)).joined(separator: "\n")
             return words.allSatisfy { text.localizedStandardContains($0) }
         }
         // A parità di valore resta l'ordine manuale.
@@ -281,7 +302,7 @@ struct BoardOptions: Codable, Equatable {
         }
         switch sort {
         case .manual: return shown
-        case .due: return ordered { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
+        case .due: return ordered { ($0.moment ?? .distantFuture) < ($1.moment ?? .distantFuture) }
         case .title: return ordered { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case .group(let id):
             let order = board.groups.first { $0.id == id }?.tags.map(\.id) ?? []

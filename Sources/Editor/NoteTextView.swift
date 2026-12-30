@@ -14,6 +14,13 @@ final class NoteTextView: NSTextView {
     var loadAttachment: (String) -> NSTextAttachment = { Attachments.make($0, data: nil) }
     var storeFile: (Data, String) -> String? = { _, _ in nil }
     var openFile: (String) -> Void = { _ in }
+    /// Apre un collegamento. Il secondo valore chiede una finestra nuova.
+    var openLink: (Link, Bool) -> Void = { _, _ in }
+    var describe: (Link) -> ChipLook = { ChipLook($0, in: nil) }
+    /// Chiede quale file collegare, accanto al rettangolo indicato.
+    var chooseLink: (NSRect) -> Void = { _ in }
+    /// I segni ">>" che hanno aperto la scelta: il collegamento prende il loro posto.
+    private var linkAnchor: NSRange?
     /// Chiede di scegliere l'icona della nota, accanto al rettangolo indicato.
     var chooseIcon: (NSRect) -> Void = { _ in }
     var icon: NoteIcon? {
@@ -288,6 +295,10 @@ final class NoteTextView: NSTextView {
                 var a = RichText.attributes(block, old[.inline] as? Inline ?? Inline(), link: old[.link], table: table, scale: scale)
                 a[.attachment] = old[.attachment]
                 a[.file] = old[.file]
+                if let chip = old[.chip] as? Link, ns.character(at: r.location) == 0xFFFC {
+                    a[.chip] = chip
+                    a[.attachment] = ChipCell.attachment(describe(chip), font: a[.font] as? NSFont ?? .systemFont(ofSize: 13), theme: theme)
+                }
                 a[.folded] = hidden
                 text.setAttributes(a, range: r)
             }
@@ -728,6 +739,7 @@ final class NoteTextView: NSTextView {
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
         super.insertText(string, replacementRange: replacementRange)
+        if (string as? String) == ">" { offerLink(); return }
         guard (string as? String) == " " else { return }
         let caret = selectedRange().location
         let b = currentBlock
@@ -738,6 +750,74 @@ final class NoteTextView: NSTextView {
         super.insertText("", replacementRange: NSRange(location: start, length: caret - start))
         changeBlocks { $0.kind = kind }
     }
+
+    // MARK: Collegamenti
+
+    /// ">>" apre l'elenco dei file, come in Note.
+    private func offerLink() {
+        let caret = selectedRange().location
+        guard caret >= 2, currentBlock.kind != .mono, ns.substring(with: NSRange(location: caret - 2, length: 2)) == ">>" else { return }
+        let anchor = NSRange(location: caret - 2, length: 2)
+        linkAnchor = anchor
+        chooseLink(caretRect())
+    }
+
+    /// Rettangolo del cursore, o della selezione, in coordinate della vista.
+    func caretRect() -> NSRect {
+        guard let window else { return NSRect(origin: textContainerOrigin, size: NSSize(width: 1, height: 16)) }
+        var rect = convert(window.convertFromScreen(firstRect(forCharacterRange: selectedRange(), actualRange: nil)), from: nil)
+        rect.size.width = max(1, rect.width)
+        return rect
+    }
+
+    /// Mette un collegamento al posto dei ">>" o della selezione.
+    func insertLink(_ link: Link) {
+        if let anchor = linkAnchor, NSMaxRange(anchor) <= ns.length, ns.substring(with: anchor) == ">>" { setSelectedRange(anchor) }
+        linkAnchor = nil
+        var paragraph = Paragraph(block: Block(), runs: [Run(text: link.title, link: link.url)])
+        // Con uno spazio dopo si continua subito a scrivere.
+        let end = NSMaxRange(selectedRange())
+        if end >= ns.length || ns.character(at: end) != 32 { paragraph.runs.append(Run(text: " ")) }
+        insert(NoteDocument(paragraphs: [paragraph]))
+    }
+
+    func forgetLinkAnchor() { linkAnchor = nil }
+
+    /// I titoli e le icone dei file collegati possono essere cambiati altrove.
+    func refreshChips() {
+        normalize(NSRange(location: 0, length: ns.length))
+        needsDisplay = true
+    }
+
+    func chip(at point: NSPoint) -> (link: Link, location: Int)? {
+        guard let lm = layoutManager, let container = textContainer, ns.length > 0 else { return nil }
+        let p = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyph = lm.glyphIndex(for: p, in: container), i = lm.characterIndexForGlyph(at: glyph)
+        guard i < ns.length, let link = text.attribute(.chip, at: i, effectiveRange: nil) as? Link,
+              lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(p) else { return nil }
+        return (link, i)
+    }
+
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        guard let url = (link as? URL)?.absoluteString ?? link as? String else { return }
+        openLink(Link(url: url, title: ""), NSEvent.modifierFlags.contains(.command))
+    }
+
+    private func chipMenu(_ chip: (link: Link, location: Int)) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(BlockMenuItem("Apri") { [weak self] in self?.openLink(chip.link, false) })
+        if chip.link.file != nil { menu.addItem(BlockMenuItem("Apri in una nuova finestra") { [weak self] in self?.openLink(chip.link, true) }) }
+        if isEditable {
+            menu.addItem(.separator())
+            menu.addItem(BlockMenuItem("Rimuovi collegamento") { [weak self] in
+                guard let self, chip.location < ns.length else { return }
+                replaceSelection(NSRange(location: chip.location, length: 1))
+            })
+        }
+        return menu
+    }
+
+    private func replaceSelection(_ range: NSRange) { action { replace(range, with: NSAttributedString()) } }
 
     // MARK: Tabelle
 
@@ -1181,6 +1261,7 @@ final class NoteTextView: NSTextView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        if let chip = chip(at: convert(event.locationInWindow, from: nil)) { return chipMenu(chip) }
         let menu = super.menu(for: event)
         if isEditable, isCode(selectedRange().location) {
             let item = NSMenuItem(title: "Linguaggio del codice", action: nil, keyEquivalent: "")
@@ -1202,15 +1283,23 @@ final class NoteTextView: NSTextView {
     override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [Self.fragmentType] + super.writablePasteboardTypes }
 
     override func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == Self.fragmentType else { return super.writeSelection(to: pboard, type: type) }
         let part = text.attributedSubstring(from: selectedRange())
+        if type == .string {
+            // Le etichette diventano il titolo del file.
+            let plain = NSMutableString(string: part.string)
+            part.enumerateAttribute(.chip, in: NSRange(location: 0, length: part.length), options: .reverse) { value, r, _ in
+                if let link = value as? Link { plain.replaceCharacters(in: r, with: describe(link).title) }
+            }
+            return pboard.setString(plain as String, forType: .string)
+        }
+        guard type == Self.fragmentType else { return super.writeSelection(to: pboard, type: type) }
         let last = selectedRange().length > 0 ? block(at: NSMaxRange(selectedRange()) - 1) : Block()
         guard let data = try? JSONEncoder().encode(RichText.document(part, tail: last)) else { return false }
         return pboard.setData(data, forType: type)
     }
 
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
-        [Self.fragmentType, .fileURL, .png, .tiff] + super.readablePasteboardTypes.filter { ![.fileURL, .png, .tiff].contains($0) }
+        [Self.fragmentType, .fileURL, .URL, .png, .tiff] + super.readablePasteboardTypes.filter { ![.fileURL, .URL, .png, .tiff].contains($0) }
     }
 
     override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
@@ -1220,6 +1309,7 @@ final class NoteTextView: NSTextView {
         }
         let urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if !urls.isEmpty { insertFiles(urls); return true }
+        if let link = Link.dropped(pboard, describe: describe) { insertLink(link); return true }
         if let string = pboard.string(forType: .string) {
             if type != .string, let rich = richText(pboard) { insert(rich) } else { insert(plain(string)) }
             return true
@@ -1587,6 +1677,7 @@ final class NoteTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         if let location = checkbox(at: point) { toggleCheck(at: location); return }
         if openHandle(at: point) { return }
+        if event.clickCount == 1, event.modifierFlags.isDisjoint(with: [.shift, .control]), let chip = chip(at: point) { openLink(chip.link, event.modifierFlags.contains(.command)); return }
         if isEditable, let box = iconRect(), box.contains(point) { chooseIcon(box); return }
         if isEditable, let code = codeBox(at: point), let label = languageLabel(code)?.rect, label.contains(point) {
             showMenu(languageMenu(at: code.range.location), NSPoint(x: label.minX, y: label.maxY + 4))
@@ -1613,10 +1704,40 @@ final class NoteTextView: NSTextView {
         if let code, languageLabel(code)?.rect.contains(point) == true { NSCursor.pointingHand.set(); return }
         if let under, let line = firstLine(under), arrowRect(line).contains(point) { NSCursor.pointingHand.set(); return }
         let onHandle = tableHandles().map { $0.row.contains(point) || $0.column.contains(point) } ?? false
-        if onHandle || checkbox(at: point) != nil { NSCursor.pointingHand.set() } else { super.mouseMoved(with: event) }
+        if onHandle || checkbox(at: point) != nil || chip(at: point) != nil { NSCursor.pointingHand.set() } else { super.mouseMoved(with: event) }
     }
 }
 
 private extension NSPoint {
     var rect: NSRect { NSRect(origin: self, size: .zero) }
+}
+
+/// Voce di menu con la sua azione.
+final class BlockMenuItem: NSMenuItem {
+    private let run: () -> Void
+    init(_ title: String, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+    @objc private func fire() { run() }
+}
+
+extension Link {
+    /// Un file trascinato dall'elenco delle note oppure un'email trascinata da Mail.
+    @MainActor static func dropped(_ pboard: NSPasteboard, describe: (Link) -> ChipLook) -> Link? {
+        let text = pboard.string(forType: .string) ?? ""
+        if text.count == 36, let id = UUID(uuidString: text) {
+            // Solo se il file esiste: un codice qualunque resta testo.
+            let link = Link(url: address(id), title: ""), title = describe(link).title
+            return title.isEmpty ? nil : Link(url: link.url, title: title)
+        }
+        if let url = pboard.string(forType: .URL) ?? (isChip(text) ? text : nil), isChip(url) {
+            let name = pboard.string(forType: NSPasteboard.PasteboardType("public.url-name")) ?? (isMail(url) ? "Email" : "")
+            let link = Link(url: url, title: name)
+            return Link(url: url, title: describe(link).title)
+        }
+        return nil
+    }
 }

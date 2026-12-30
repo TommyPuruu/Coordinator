@@ -55,6 +55,7 @@ private struct BoardColumn: View {
     let board: BoardController
     let state: Board.Label
     let focus: () -> Void
+    @State private var receiving = false
 
     var body: some View {
         let cards = board.cards(in: state.id), target = board.drag.target, atEnd = target == .card(state: state.id, before: nil)
@@ -65,6 +66,7 @@ private struct BoardColumn: View {
                     VStack(spacing: 8) {
                         ForEach(cards) { card in
                             CardView(board: board, card: card, focus: focus)
+                                .dropDestination(for: DroppedLink.self) { items, _ in drop(items) { board.attach($0, to: card.id) } }
                                 .overlay(alignment: .top) { if target == .card(state: state.id, before: card.id) { line.offset(y: -5) } }
                                 .overlay(alignment: .bottom) { if atEnd, card.id == cards.last?.id { line.offset(y: 5) } }
                                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BoardDrag.space)) } action: { board.drag.cards[card.id] = $0 }
@@ -81,12 +83,21 @@ private struct BoardColumn: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .contentShape(.rect)
+        .dropDestination(for: DroppedLink.self) { items, _ in drop(items) { board.add($0, in: state.id) } } isTargeted: { receiving = $0 }
+        .background(.tint.opacity(receiving ? 0.1 : 0), in: .rect(cornerRadius: 10))
         .onTapGesture { board.selected = nil; focus() }
         .opacity(board.drag.item == .state(state.id) ? 0.35 : 1)
         .overlay(alignment: .leading) { if target == .column(state.id, after: false) { columnLine.offset(x: -8) } }
         .overlay(alignment: .trailing) { if target == .column(state.id, after: true) { columnLine.offset(x: 8) } }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BoardDrag.space)) } action: { board.drag.columns[state.id] = $0 }
         .accessibilityElement(children: .contain).accessibilityLabel("\(state.name), \(cards.count) attività")
+    }
+
+    /// Note trascinate dall'elenco o email da Mail.
+    private func drop(_ items: [DroppedLink], _ use: (Link) -> Void) -> Bool {
+        let links = items.compactMap { $0.link(in: board.library) }.filter { $0.file != board.noteID }
+        links.forEach(use)
+        return !links.isEmpty
     }
 
     private var line: some View { Capsule().fill(.tint).frame(height: 2).frame(maxWidth: .infinity) }
@@ -249,13 +260,16 @@ struct CardFace: View {
                 Text(card.title.isEmpty ? "Senza titolo" : card.title).font(.system(size: 13, weight: .medium)).foregroundStyle(done ? .secondary : .primary).lineLimit(3)
                 Spacer(minLength: 0)
             }
+            if card.review { ReviewLabel() }
             if card.due != nil || !card.notes.isEmpty {
                 HStack(spacing: 6) {
-                    if let due = card.due { DueLabel(due: due, late: board.board.isOverdue(card)) }
+                    if let due = card.due { DueLabel(due: due, late: board.board.isOverdue(card), clock: card.clock) }
                     if !card.notes.isEmpty { Image(systemName: "text.alignleft").font(.system(size: 10)).foregroundStyle(.secondary).accessibilityLabel("Con note") }
                 }
             }
             if !labels.isEmpty { FlowLayout(spacing: 5) { ForEach(labels) { TagChip(tag: $0) } } }
+            ForEach(card.links.prefix(3)) { LinkLabel(link: $0, small: true) }
+            if card.links.count > 3 { Text("Altri \(card.links.count - 3)").font(.system(size: 11)).foregroundStyle(.secondary) }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .quaternarySystemFill), in: .rect(cornerRadius: 10))

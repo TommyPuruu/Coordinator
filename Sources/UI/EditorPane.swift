@@ -33,6 +33,8 @@ private struct WritingTools: View {
             Button("Foto o video…", systemImage: "photo") { controller?.chooseFiles(images: true) }
             Button("Registra audio", systemImage: "waveform") { controller?.startRecording() }.disabled(controller?.recorder.isRecording == true)
             Divider()
+            Button("Collega un file…", systemImage: "doc.text.magnifyingglass") { controller?.chooseLinkedFile() }
+            Button("Allega l'email scelta in Mail", systemImage: "envelope") { if let controller { MailBridge.attachSelection(controller.library) { controller.view.insertLink($0) } } }
             Button("Aggiungi link…", systemImage: "link") { controller?.editLink() }.disabled(controller?.hasSelection != true)
         }.menuIndicator(.hidden).help("Allega file, foto, audio o link")
     }
@@ -79,6 +81,7 @@ private struct EditorPage: View {
         .onAppear {
             let navigator = navigator
             let new = EditorController(noteID: note.id, library: navigator.library, scale: navigator.scale)
+            new.view.openLink = { [weak navigator] in navigator?.open($0, newWindow: $1) }
             new.onFocus = { [weak navigator, weak new] in navigator?.editor = new }
             controller = new
             open.controller = new
@@ -89,6 +92,7 @@ private struct EditorPage: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { event in
             if let controller, controller.view.window === event.object as? NSWindow { navigator.editor = controller }
         }
+        .onChange(of: note.document.linkedFiles.map { ChipLook(Link(url: Link.address($0), title: ""), in: navigator.library) }) { controller?.view.refreshChips() }
         .onDisappear {
             controller?.finishRecording()
             controller?.save()

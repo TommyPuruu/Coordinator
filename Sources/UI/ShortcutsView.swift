@@ -6,7 +6,7 @@ struct ShortcutsView: View {
         ("Note", [("Nuova nota", "⌘N"), ("Nuova bacheca", "⌥⌘N"), ("Nuova pagina matematica", "⌃⌘N"), ("Scegli il tipo di file", "⌥ clic su Nuova nota"), ("Nuova cartella", "⇧⌘N"), ("Duplica", "⌘D"), ("Elimina", "⌘⌫"), ("Cerca nelle note", "⌥⌘F"), ("Trova nella nota", "⌘F"), ("Trova e sostituisci", "⇧⌘F"), ("Stampa", "⌘P")]),
         ("Paragrafo", [("Titolo", "⇧⌘T"), ("Intestazione", "⇧⌘H"), ("Sottointestazione", "⇧⌘J"), ("Corpo", "⇧⌘B"), ("Monospaziato", "⇧⌘M"), ("Citazione", "⌘'"), ("Rientro", "⌘[   ⌘]"), ("Linea divisoria", "⌥⌘-")]),
         ("Elenchi", [("Checklist", "⇧⌘L"), ("Segna come completato", "⇧⌘U"), ("Elenco puntato", "⇧⌘7"), ("Elenco con trattini", "⇧⌘8"), ("Elenco numerato", "⇧⌘9"), ("Sposta voce", "⌃⌘↑   ⌃⌘↓")]),
-        ("Carattere", [("Grassetto", "⌘B"), ("Corsivo", "⌘I"), ("Sottolineato", "⌘U"), ("Barrato", "⇧⌘X"), ("Evidenzia", "⇧⌘E"), ("Link", "⌘K")]),
+        ("Carattere", [("Grassetto", "⌘B"), ("Corsivo", "⌘I"), ("Sottolineato", "⌘U"), ("Barrato", "⇧⌘X"), ("Evidenzia", "⇧⌘E"), ("Link", "⌘K"), ("Collega un file", "⌥⌘K oppure >>")]),
         ("Inserimento", [("Tabella", "⌥⌘T"), ("Riga sotto nella tabella", "↩"), ("A capo nella cella", "⇧↩"), ("Allega file", "⇧⌘A"), ("Copia stile", "⌥⌘C"), ("Incolla stile", "⌥⌘V"), ("Incolla e adatta stile", "⌥⇧⌘V"), ("Annulla", "⌘Z"), ("Ripristina", "⇧⌘Z")]),
         ("Bacheca", [("Nuova attività", "⌘↩"), ("Apri", "↩"), ("Elimina", "⌫"), ("Cambia stato", "⌃⌘←   ⌃⌘→"), ("Sposta", "⌃⌘↑   ⌃⌘↓")]),
         ("Matematica", [("Formula", "⌥⌘M"), ("Grafico", "⌥⌘G"), ("Nuovo blocco", "↩ ↩"), ("Esci dalla parentesi", "⇥"), ("Chiudi il blocco", "esc"), ("Sposta blocco", "⌃⌘↑   ⌃⌘↓")]),

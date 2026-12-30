@@ -88,6 +88,8 @@ private struct BoardPage: View {
             open.controller = new
             open.id = note.id
             navigator.page = new
+            // Il riquadro ha bisogno dell'attività già disegnata.
+            if let card = navigator.pendingCard { navigator.pendingCard = nil; Task { new.reveal(card) } }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { event in
             if let controller, let window = event.object as? NSWindow, window === controller.window { navigator.page = controller }
@@ -169,11 +171,11 @@ extension NSImage {
         NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in color.setFill(); NSBezierPath(ovalIn: rect).fill(); return true }
     }
     /// Il disegno avviene al momento, così il colore segue l'aspetto chiaro o scuro.
-    static func symbol(_ name: String, _ color: NSColor) -> NSImage {
-        NSImage(size: NSSize(width: 18, height: 16), flipped: false) { rect in
-            guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) else { return false }
-            let scale = min(1, rect.width / symbol.size.width, rect.height / symbol.size.height), size = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
-            symbol.draw(in: NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height))
+    static func symbol(_ name: String, _ color: NSColor, size: NSSize = NSSize(width: 18, height: 16)) -> NSImage {
+        NSImage(size: size, flipped: false) { rect in
+            guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size.height * 0.81, weight: .regular)) else { return false }
+            let scale = min(1, rect.width / symbol.size.width, rect.height / symbol.size.height), fit = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+            symbol.draw(in: NSRect(x: rect.midX - fit.width / 2, y: rect.midY - fit.height / 2, width: fit.width, height: fit.height))
             color.setFill()
             rect.fill(using: .sourceAtop)
             return true
@@ -211,14 +213,20 @@ struct TagChip: View {
     }
 }
 
+/// Attività creata da una regola per le email: data e ora vanno controllate.
+struct ReviewLabel: View {
+    var body: some View { Label("Da controllare", systemImage: "envelope.badge").font(.system(size: 11, weight: .medium)).foregroundStyle(.orange) }
+}
+
 struct DueLabel: View {
     let due: Date
     let late: Bool
+    var clock: String?
 
     var body: some View {
         HStack(spacing: 3) {
             if late { Image(systemName: "exclamationmark.circle").accessibilityLabel("Scaduta") }
-            Text(Self.text(due))
+            Text(Self.text(due) + (clock.map { ", " + $0 } ?? ""))
         }.font(.system(size: 11)).foregroundStyle(late ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
     }
 

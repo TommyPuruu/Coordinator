@@ -3,28 +3,46 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var onQuit: () -> Void = {}
     func applicationWillTerminate(_ notification: Notification) { onQuit() }
+    var onOpen: (String) -> Void = { _ in }
+    /// Indirizzi arrivati prima che la finestra fosse pronta.
+    private var waiting: [String] = []
+    func application(_ application: NSApplication, open urls: [URL]) { waiting += urls.map(\.absoluteString); openWaiting() }
+    func ready(_ open: @escaping (String) -> Void) { onOpen = open; isReady = true; openWaiting() }
+    private var isReady = false
+    private func openWaiting() { if isReady { let urls = waiting; waiting = []; urls.forEach(onOpen) } }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
 @main
 struct CoordinatorApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var navigator = Navigator(library: Library())
+    @State private var navigator: Navigator
+    @State private var services: Services
 
-    init() { Theme.registerSystemAccent() }
+    init() {
+        Theme.registerSystemAccent()
+        let library = Library()
+        _navigator = State(initialValue: Navigator(library: library))
+        _services = State(initialValue: Services(library: library))
+    }
 
     var body: some Scene {
         Window("Coordinator", id: "main") {
             MainView()
                 .themed()
                 .environment(navigator)
-                .onAppear { delegate.onQuit = { [navigator] in navigator.editor?.finishRecording(); navigator.saveActive(); Library.flush() } }
+                .environment(services)
+                .onAppear {
+                    services.start()
+                    delegate.onQuit = { [navigator] in navigator.editor?.finishRecording(); navigator.saveActive(); Library.flush() }
+                    delegate.ready { [navigator] in navigator.open(Link(url: $0, title: "")) }
+                }
         }
         .defaultSize(width: 1120, height: 720)
         .commands { AppCommands(navigator: navigator) }
 
         WindowGroup("Nota", id: "note", for: UUID.self) { $id in
-            NoteWindow(id: id).themed().environment(navigator)
+            NoteWindow(id: id).themed().environment(navigator).environment(services)
         }
         .defaultSize(width: 640, height: 640)
         .commandsRemoved()
@@ -36,7 +54,7 @@ struct CoordinatorApp: App {
             .restorationBehavior(.disabled)
             .defaultLaunchBehavior(.suppressed)
 
-        Settings { SettingsView().themed() }
+        Settings { SettingsView().themed().environment(navigator).environment(services) }
     }
 }
 
@@ -70,6 +88,13 @@ struct AppCommands: Commands {
             Button("Apri in una nuova finestra", systemImage: "macwindow") { if let n = navigator.commandNote { openWindow(id: "note", value: n.id) } }
                 .disabled(navigator.commandNote == nil)
         }
+        CommandGroup(before: .windowArrangement) {
+            // Dalla finestra principale apre la nota in una finestra propria che resta sopra le altre.
+            Toggle("Tieni la nota in primo piano", isOn: Binding(get: { navigator.commandNote.map { navigator.floating.contains($0.id) } ?? false }, set: { on in
+                guard let id = navigator.commandNote?.id else { return }
+                if on { navigator.floating.insert(id); openWindow(id: "note", value: id) } else { navigator.floating.remove(id) }
+            })).disabled(navigator.commandNote == nil)
+        }
         CommandGroup(replacing: .importExport) {
             Button("Importa testo, Markdown o Typst…", systemImage: "square.and.arrow.down") { navigator.importFiles() }
             Menu("Esporta", systemImage: "square.and.arrow.up") {
@@ -99,6 +124,9 @@ struct AppCommands: Commands {
             Button("Allega file…", systemImage: "paperclip") { editor?.chooseFiles() }.keyboardShortcut("a", modifiers: [.command, .shift]).disabled(editor == nil)
             Button("Rinomina allegato…", systemImage: "pencil") { if let e = editor, let file = e.file { navigator.dialog = .renameFile(file, note: e.noteID) } }.disabled(editor?.file == nil)
             Button("Registra audio", systemImage: "waveform") { editor?.startRecording() }.disabled(editor == nil || editor?.recorder.isRecording == true)
+            Button("Collega un file…", systemImage: "doc.text.magnifyingglass") { if let editor { editor.chooseLinkedFile() } else { navigator.math?.isLinking = true } }
+                .keyboardShortcut("k", modifiers: [.command, .option]).disabled(editor == nil && navigator.math == nil)
+            Button("Allega l'email scelta in Mail", systemImage: "envelope") { attachMail() }.disabled(editor == nil && navigator.math == nil && card == nil)
             Button("Aggiungi link…", systemImage: "link") { editor?.editLink() }.keyboardShortcut("k").disabled(editor?.hasSelection != true)
         }
         CommandGroup(replacing: .textEditing) {
@@ -247,6 +275,12 @@ struct AppCommands: Commands {
         if NSApp.keyWindow?.firstResponder is NSText { NSApp.sendAction(Selector((action)), to: nil, from: nil) }
         else if let editor { note(editor.view) }
         else if let current = navigator.page { page(current) }
+    }
+
+    private func attachMail() {
+        MailBridge.attachSelection(navigator.library) { [editor, board, card, math = navigator.math] link in
+            if let editor { editor.view.insertLink(link) } else if let math { math.insert(link) } else if let card { board?.attach(link, to: card) }
+        }
     }
 
     private var readable: Bool { navigator.commandNote.map { !navigator.library.isSealed($0) } ?? false }

@@ -14,9 +14,11 @@ struct BoardList: View {
                         DoneButton(board: board, card: card)
                         if let icon = card.cardIcon { NoteIconView(symbol: Note.Symbol(name: icon.symbol, label: icon.label), color: card.iconColor.flatMap { Theme(rawValue: $0) }).accessibilityHidden(true) }
                         Text(card.title.isEmpty ? "Senza titolo" : card.title).foregroundStyle(board.board.isDone(card) ? .secondary : .primary).lineLimit(1)
+                        if card.review { ReviewLabel() }
+                        if !card.links.isEmpty { Image(systemName: "paperclip").font(.system(size: 11)).foregroundStyle(.secondary).accessibilityLabel("Con file collegati").help(card.links.map { ChipLook($0, in: board.library).title }.joined(separator: "\n")) }
                     }.frame(minHeight: 20).cardPopover(board, card)
                 }.width(min: 150, ideal: 190)
-                TableColumn("Scadenza") { card in if let due = card.due { DueLabel(due: due, late: board.board.isOverdue(card)) } }.width(min: 60, ideal: 72)
+                TableColumn("Scadenza") { card in if let due = card.due { DueLabel(due: due, late: board.board.isOverdue(card), clock: card.clock) } }.width(min: 60, ideal: 86)
                 TableColumn("Stato") { card in Text(board.board.state(card.state)?.name ?? "").foregroundStyle(.secondary) }.width(min: 56, ideal: 68)
                 TableColumnForEach(groups) { group in
                     TableColumn(group.name) { card in HStack(spacing: 4) { ForEach(board.board.labels(card, in: group.id)) { TagChip(tag: $0) } } }.width(min: 60, ideal: 74)

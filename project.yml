@@ -20,13 +20,16 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.coordinator.notes
         PRODUCT_NAME: Coordinator
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Tools/Info.plist
         DEVELOPMENT_LANGUAGE: it
         INFOPLIST_KEY_CFBundleDisplayName: Coordinator
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Coordinator usa il microfono per registrare l'audio da allegare alle note. Le registrazioni restano su questo Mac."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Coordinator mette le scadenze delle attività in un calendario che scegli tu e riprende i giorni che cambi da Calendario."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Coordinator legge da Mail le email che alleghi e quelle che corrispondono alle tue regole. Il testo resta su questo Mac."
         CODE_SIGN_ENTITLEMENTS: Tools/Coordinator.entitlements
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "Apple Development"

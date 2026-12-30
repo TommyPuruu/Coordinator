@@ -2,6 +2,18 @@ import SwiftUI
 
 /// Impostazioni dell'app, dal menu Coordinator (⌘,).
 struct SettingsView: View {
+    var body: some View {
+        TabView {
+            Tab("Aspetto", systemImage: "paintpalette") { AppearanceSettings() }
+            Tab("Calendario", systemImage: "calendar") { CalendarSettings() }
+            Tab("Sincronizzazione", systemImage: "arrow.triangle.2.circlepath") { FolderSettings() }
+            Tab("Email", systemImage: "envelope") { MailSettings() }
+        }
+        .frame(width: 560)
+    }
+}
+
+private struct AppearanceSettings: View {
     @AppStorage(Theme.key) private var theme: Theme = .cyan
 
     var body: some View {
@@ -14,9 +26,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 520)
-        .fixedSize()
+        .formStyle(.grouped).fixedSize(horizontal: false, vertical: true)
     }
 
     private func dot(_ option: Theme) -> some View {

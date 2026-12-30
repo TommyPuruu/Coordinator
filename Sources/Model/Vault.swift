@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 
 /// Cifratura delle note protette: AES-GCM con chiave derivata dalla password (PBKDF2).
-struct VaultHeader: Codable, Sendable {
+struct VaultHeader: Codable, Equatable, Sendable {
     var salt: Data
     var rounds: UInt32
     /// La chiave delle note, cifrata con quella derivata dalla password.

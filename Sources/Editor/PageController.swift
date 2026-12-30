@@ -18,6 +18,7 @@ class PageController {
         self.noteID = noteID
         self.library = library
         document = library.note(noteID)?.document ?? NoteDocument()
+        library.register { [weak self] in self?.save(); return self != nil }
     }
 
     var isEditable: Bool { library.note(noteID)?.deleted == nil }

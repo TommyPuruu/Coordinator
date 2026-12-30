@@ -22,12 +22,21 @@ struct MathPane: View {
 private struct MathWritingTools: View {
     let open: OpenPage<MathController>
     @State private var showsSymbols = false
+    @State private var linking = false
 
     var body: some View {
         Button("Formula", systemImage: "x.squareroot") { open.controller?.addFormula() }.help("Nuova formula (⌥⌘M)")
         Button("Simboli", systemImage: "sum") { showsSymbols = true }.help("Simboli e strutture")
             .popover(isPresented: $showsSymbols, arrowEdge: .bottom) { if let page = open.controller { SymbolPalette(page: page) } }
         Button("Grafico", systemImage: NoteIcon.graph.symbol) { open.controller?.addGraph() }.help("Nuovo grafico (⌥⌘G)")
+        Menu("Collega", systemImage: "link") {
+            Button("Collega un file…", systemImage: "doc.text.magnifyingglass") { linking = true }
+            Button("Allega l'email scelta in Mail", systemImage: "envelope") { if let page = open.controller { MailBridge.attachSelection(page.library) { page.insert($0) } } }
+        }
+        .menuIndicator(.hidden).help("Collega un file o un'email")
+        .popover(isPresented: Binding(get: { linking || open.controller?.isLinking == true }, set: { if !$0 { linking = false; open.controller?.isLinking = false } }), arrowEdge: .bottom) {
+            if let page = open.controller { FilePicker(library: page.library, excluding: [page.noteID]) { linking = false; page.isLinking = false; page.insert($0) }.themed() }
+        }
     }
 }
 
@@ -85,6 +94,7 @@ private struct MathNote: View {
         }
         .background(WindowReader { controller?.window = $0 })
         .onChange(of: note.document) { controller?.sync(with: note.document) }
+        .onChange(of: note.document.linkedFiles.map { navigator.library.note($0)?.displayTitle }) { controller?.refreshLinks() }
         .onDisappear {
             controller?.finish()
             if navigator.page === controller { navigator.page = nil }
@@ -131,7 +141,7 @@ struct MathBlocks: View {
 private struct TextBlock: View {
     let page: MathController
     let block: MathPage.Block
-    @Environment(\.openURL) private var openURL
+    @Environment(Navigator.self) private var navigator
     @State private var hovering = false
 
     private var key: String { MathController.key(block.id) }
@@ -155,7 +165,7 @@ private struct TextBlock: View {
         .contentShape(.rect)
         .onHover { hovering = $0 }
         .onTapGesture { point in
-            if let link = made?.links.first(where: { $0.0.contains(point) })?.1, !isEditing { openURL(link) } else { page.begin(block.id) }
+            if let link = made?.links.first(where: { $0.0.contains(point) })?.1, !isEditing { navigator.open(Link(url: link.absoluteString, title: ""), newWindow: NSEvent.modifierFlags.contains(.command)) } else { page.begin(block.id) }
         }
         .accessibilityElement(children: isEditing ? .contain : .ignore)
         .accessibilityLabel(block.text)

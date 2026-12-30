@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 enum Place: Hashable {
@@ -209,9 +209,35 @@ final class Navigator {
     var recent: [Note] { overview.recent }
 
     func show(_ id: UUID) {
-        if !visible.contains(where: { $0.id == id }) { place = .all; search = ""; tokens = [] }
+        if !visible.contains(where: { $0.id == id }) { if place != .trash || library.note(id)?.deleted == nil { place = .all }; search = ""; tokens = [] }
         showAttachments = false
         selection = [id]
+    }
+
+    // MARK: Collegamenti
+
+    /// Apre una finestra: la assegna la prima vista che compare, perché solo le viste possono farlo.
+    @ObservationIgnored var openWindow: (_ note: UUID?) -> Void = { _ in }
+    /// Note la cui finestra sta sempre sopra le altre.
+    var floating: Set<UUID> = []
+    /// Attività da mostrare appena la sua bacheca si apre.
+    @ObservationIgnored var pendingCard: UUID?
+
+    /// Apre un collegamento. Un file va nella finestra principale, a meno che non si parta da una finestra con una sola nota.
+    func open(_ link: Link, newWindow: Bool = false) {
+        guard let target = Link.target(link.url) else {
+            guard let url = URL(string: link.url) else { return }
+            // Un nostro indirizzo incompleto riaprirebbe l'app all'infinito.
+            if url.scheme?.lowercased() == Link.scheme { library.failure = "Il collegamento non è valido." } else { NSWorkspace.shared.open(url) }
+            return
+        }
+        guard let note = library.note(target.file) else { library.failure = "Il file collegato non esiste più."; return }
+        saveActive()
+        if let card = target.card, board?.noteID == note.id { board?.reveal(card) } else { pendingCard = target.card }
+        if newWindow || NSApp.keyWindow?.isNoteWindow == true, note.deleted == nil { openWindow(note.id); return }
+        openWindow(nil)
+        if note.deleted != nil { place = .trash }
+        show(note.id)
     }
 
     func date(_ note: Note) -> Date { sort == .created ? note.created : note.modified }

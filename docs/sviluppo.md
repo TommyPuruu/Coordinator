@@ -1,7 +1,7 @@
 # Note per lo sviluppo
 
 - `./build.sh` compila in Debug, `CONFIG=Release ./build.sh` in Release
-- `./build.sh test` esegue i test
+- `./test.sh` compila una volta ed esegue tutti i test, con i gruppi indipendenti in parallelo; `ONLY=LinkTests ./build.sh test` ne esegue uno solo
 - `TEST_RUNNER_COORDINATOR_SNAPSHOTS=<cartella> ONLY=BoardSnapshots ./build.sh test` disegna le viste della bacheca in file PNG, in chiaro e in scuro (`ONLY=MathTests` per la pagina matematica)
 
 ## Dove mettere le mani
@@ -17,6 +17,12 @@
 - `Sources/Model/NoteIcon.swift`: icone disponibili per le note
 - `Sources/UI/Theme.swift`: colori del tema; `Sources/UI/SettingsView.swift`: finestra Impostazioni
 - `Resources/Assets.xcassets/AccentColor.colorset`: ciano predefinito (deve restare uguale a quello in `Theme.swift`)
+- `Sources/Model/Link.swift`: collegamenti a file, attività ed email; `Sources/Editor/Chip.swift` e `Sources/UI/FilePicker.swift`: aspetto e scelta
+- `Sources/Sync/Services.swift`: avvia calendario, cartella condivisa ed email, e decide ogni quanto
+- `Sources/Sync/CalendarSync.swift`: scelta delle attività e confronto con il calendario; `AppleCalendar` è l'unica parte che usa EventKit
+- `Sources/Sync/FolderSync.swift`: unione tra l'archivio e la cartella condivisa
+- `Sources/Sync/MailBridge.swift`: richieste all'app Mail; `MailRules.swift`: regole; `MailReader.swift`: titolo, data, ora e dettagli ricavati dal testo
+- `calendar.json`, `sync.json` e `mail.json`, accanto alle note, contengono le scelte di questo Mac e non si sincronizzano
 - `Sources/UI`: barra laterale, elenco, editor, finestre di dialogo
 - `Sources/Model`: note, cartelle, salvataggio, cifratura
 - `Tests/PerformanceTests.swift`: misure su un archivio di 1500 note; partono solo con `TEST_RUNNER_COORDINATOR_PERF=1`
